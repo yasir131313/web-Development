@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Your Cart</h2>
+
+<!-- Voice Control Button -->
+<div class="mb-3">
+  <button type="button" id="voiceBtn" class="btn btn-warning">🎤 Start Voice Control</button>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="container mb-3">
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+{% if products %}
+<form method="POST" action="{{ url_for('cart') }}" id="cartForm">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Product</th>
+        <th>Color</th>
+        <th>Quantity</th>
+        <th>Price</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for product in products %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ product.name }}</td>
+        <td>
+          <select name="color_{{ product.id }}" class="form-select" data-id="{{ product.id }}">
+            <option value="Default" {% if product.color == 'Default' %}selected{% endif %}>Default</option>
+            <option value="Red" {% if product.color == 'Red' %}selected{% endif %}>Red</option>
+            <option value="Blue" {% if product.color == 'Blue' %}selected{% endif %}>Blue</option>
+            <option value="Green" {% if product.color == 'Green' %}selected{% endif %}>Green</option>
+          </select>
+        </td>
+        <td>
+          <input type="number" name="qty_{{ product.id }}" min="1" value="{{ product.quantity }}" 
+                 class="form-control" style="width: 80px;" data-id="{{ product.id }}">
+        </td>
+        <td>{{ product.price }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <button type="submit" class="btn btn-primary" id="updateBtn">Update Cart</button>
+  <a href="{{ url_for('checkout') }}" class="btn btn-success ms-2" id="checkoutBtn">Continue to Checkout</a>
+</form>
+
+<!-- Voice Control Script -->
+<script>
+document.getElementById("voiceBtn").addEventListener("click", startVoiceControl);
+
+function startVoiceControl() {
+    if (!("webkitSpeechRecognition" in window)) {
+        alert("Speech recognition not supported in this browser.");
+        return;
+    }
+
+    let btn = document.getElementById("voiceBtn");
+    let recognition = new webkitSpeechRecognition();
+    recognition.lang = "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onstart = () => {
+        btn.textContent = "🎙 Listening...";
+        btn.classList.replace("btn-warning", "btn-danger");
+    };
+
+    recognition.onresult = (event) => {
+        let transcript = event.results[0][0].transcript.toLowerCase();
+        console.log("Voice heard:", transcript);
+
+        // Update quantity: "product 1 quantity 3" or "set product 2 to 5"
+        let qtyRegex = /product\s*(\d+).*?(?:quantity|set to)?\s*(\d+)/g;
+        let match;
+        while ((match = qtyRegex.exec(transcript)) !== null) {
+            let productNumber = parseInt(match[1]);
+            let newQty = parseInt(match[2]);
+            let input = document.querySelector(`input[data-id="${productNumber}"]`);
+            if (input && newQty > 0) {
+                input.value = newQty;
+                console.log(`✅ Set product ${productNumber} quantity to ${newQty}`);
+            }
+        }
+
+// Update color: "product 1 color red"
+let colorRegex = /product\s*(\d+).*color\s*(red|blue|green|default)/g;
+while ((match = colorRegex.exec(transcript)) !== null) {
+    let productNumber = parseInt(match[1]);
+    let newColor = match[2].toLowerCase();
+    let select = document.querySelector(`select[data-id="${productNumber}"]`);
+    if (select) {
+        // Directly set value
+        if (Array.from(select.options).some(opt => opt.value.toLowerCase() === newColor)) {
+            select.value = newColor.charAt(0).toUpperCase() + newColor.slice(1); // match option value
+            console.log(`✅ Set product ${productNumber} color to ${select.value}`);
+        }
+    }
+}
+
+
+        // Cart actions
+        if (transcript.includes("update cart")) document.getElementById("updateBtn").click();
+        if (transcript.includes("checkout") || transcript.includes("continue to checkout") || transcript.includes("go to checkout")) 
+            document.getElementById("checkoutBtn").click();
+    };
+
+    recognition.onerror = (event) => console.error("Speech recognition error:", event.error);
+
+    recognition.onend = () => {
+        btn.textContent = "🎤 Start Voice Control";
+        btn.classList.replace("btn-danger", "btn-warning");
+    };
+
+    recognition.start();
+}
+</script>
+{% else %}
+<p>Your cart is empty. <a href="{{ url_for('show_products') }}">Shop Now</a></p>
+{% endif %}
+{% endblock %}
